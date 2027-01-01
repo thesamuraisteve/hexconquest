@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HexConquest — Tactical Hex-Grid Territory Strategy</title>
+    <meta
+      name="description"
+      content="Fast, deeply replayable turn-based hex-grid territory & supply strategy game vs tactical AI."
+    />
+    <link rel="stylesheet" href="./assets/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-hex">⬡</div>
+          <div>
+            <h1>HexConquest</h1>
+            <div class="brand-meta">
+              <span id="seed-badge" class="badge">IRON-1000</span>
+              <span id="diff-badge" class="badge">Tactical</span>
+              <span id="turn-counter" class="badge badge-accent">Turn 1</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="turn-banner" class="turn-banner player">Your Turn — Azure Vanguard</div>
+
+        <div class="topbar-actions">
+          <button id="btn-share-seed" class="btn btn-ghost" title="Copy shareable map seed URL">
+            Share Seed
+          </button>
+          <button id="btn-fog" class="btn btn-ghost" title="Toggle Fog of War (F)">
+            Fog: OFF
+          </button>
+          <button id="btn-mute" class="btn btn-ghost active" title="Toggle Sound Effects (M)">
+            SFX: ON
+          </button>
+          <button id="btn-center" class="btn btn-ghost" title="Reset camera view">
+            Center
+          </button>
+          <button id="btn-help" class="btn btn-ghost" title="Rules & Keyboard Shortcuts">
+            Rules
+          </button>
+          <button id="btn-new-game" class="btn btn-secondary" title="Start a new map (R)">
+            New Map
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="board-pane">
+          <canvas id="game-canvas"></canvas>
+          <div id="supply-warning" class="supply-warning hidden"></div>
+          <div id="toast" class="toast hidden"></div>
+          <div class="board-hints">
+            <span>Drag: Pan</span>
+            <span>Wheel: Zoom</span>
+            <span><kbd>E</kbd> End Turn</span>
+            <span><kbd>Z</kbd> Undo</span>
+            <span><kbd>F</kbd> Fog</span>
+          </div>
+        </section>
+
+        <aside class="sidebar">
+          <div class="panel economy-panel">
+            <div class="treasury-row">
+              <div>
+                <div class="label">Treasury</div>
+                <div class="gold-line">
+                  <span id="gold-amount" class="gold-amount">24g</span>
+                  <span id="gold-income" class="income-pos">+8g/turn</span>
+                </div>
+              </div>
+              <div class="turn-controls">
+                <button id="btn-undo" class="btn btn-secondary" title="Undo last move (Z)">
+                  Undo (0)
+                </button>
+                <button id="btn-end-turn" class="btn btn-primary" title="End Turn (E)">
+                  End Turn
+                </button>
+              </div>
+            </div>
+
+            <div class="metrics-grid">
+              <div class="metric">
+                <span class="label">Supplied</span>
+                <strong id="stat-tiles">3/3</strong>
+              </div>
+              <div class="metric">
+                <span class="label">Mines</span>
+                <strong id="stat-mines">0</strong>
+              </div>
+              <div class="metric">
+                <span class="label">Units</span>
+                <strong id="stat-units">1</strong>
+              </div>
+              <div class="metric">
+                <span class="label">AI Hexes</span>
+                <strong id="stat-enemy-tiles">3</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title">
+              <span>Recruit Units</span>
+              <span class="muted small">Merge 2 Militia → Knight</span>
+            </div>
+            <div id="unit-roster" class="unit-roster"></div>
+          </div>
+
+          <div class="panel inspector-panel">
+            <div class="panel-title"><span>Hex Inspector</span></div>
+            <div id="tile-inspector" class="tile-inspector"></div>
+          </div>
+
+          <div class="panel log-panel">
+            <div class="panel-title"><span>Battle Log</span></div>
+            <div id="turn-log" class="turn-log"></div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <div id="combat-tooltip" class="combat-tooltip hidden"></div>
+
+    <!-- New Game Modal -->
+    <div id="newgame-modal" class="modal-backdrop hidden">
+      <div class="modal">
+        <h2>New Campaign</h2>
+        <div class="form-group">
+          <label for="seed-input">Map Seed (shareable)</label>
+          <div class="seed-row">
+            <input id="seed-input" type="text" placeholder="IRON-4821" maxlength="24" />
+            <button id="btn-random-seed" class="btn btn-ghost" type="button">Random</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="size-select">Map Size</label>
+          <select id="size-select">
+            <option value="skirmish">Skirmish (Small)</option>
+            <option value="standard" selected>Standard (Medium)</option>
+            <option value="continental">Continental (Large)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="diff-select">AI Difficulty</label>
+          <select id="diff-select">
+            <option value="easy">Easy — Relaxed skirmish</option>
+            <option value="tactical" selected>Tactical — Flanking &amp; mine pressure</option>
+            <option value="commander">Commander — Ruthless encirclement</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-close-newgame" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="btn-start-match" class="btn btn-primary" type="button">Deploy Forces</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Help / Rules Modal -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="modal modal-wide">
+        <h2>Field Manual</h2>
+        <ul class="rules-list">
+          <li>
+            <strong>Objective:</strong> Capture the Crimson Dominion's
+            <strong>Fortress Capital</strong> to claim victory.
+          </li>
+          <li>
+            <strong>Supply Lines:</strong> Territory must stay connected to your Capital. Cut-off
+            hexes turn dashed amber, produce <strong>0 gold</strong>, suffer
+            <strong>-2 combat penalty</strong>, and take <strong>-2 HP attrition</strong> per turn!
+          </li>
+          <li>
+            <strong>Unit Merging:</strong> Move a <strong>Militia</strong> onto another friendly
+            Militia to fuse them into a fresh, full-HP <strong>Knight</strong>.
+          </li>
+          <li>
+            <strong>Flanking &amp; Terrain:</strong> Forests give +2 DEF, Capitals +3 DEF, Bastion
+            Towers grant +2 DEF aura to adjacent allies. Extra friendly units adjacent to an enemy
+            grant +1 ATK flanking bonus each!
+          </li>
+          <li>
+            <strong>Shortcuts:</strong> <kbd>E</kbd> End Turn · <kbd>Z</kbd> / <kbd>Ctrl+Z</kbd> Undo ·
+            <kbd>R</kbd> New Map · <kbd>F</kbd> Fog of War · <kbd>M</kbd> Mute SFX ·
+            <kbd>1</kbd>–<kbd>5</kbd> Recruit · <kbd>Esc</kbd> Deselect.
+          </li>
+        </ul>
+        <div class="modal-actions">
+          <button id="btn-close-help" class="btn btn-primary" type="button">Understood</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory / Defeat Modal -->
+    <div id="victory-modal" class="modal-backdrop hidden">
+      <div class="modal">
+        <h2 id="victory-title" class="win">VICTORY!</h2>
+        <p id="victory-reason" class="muted"></p>
+        <div id="victory-stats" class="victory-stats"></div>
+        <div class="modal-actions">
+          <button id="btn-replay-seed" class="btn btn-secondary" type="button">Replay Seed</button>
+          <button id="btn-rematch" class="btn btn-primary" type="button">New Map</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./assets/app.js"></script>
+  </body>
+</html>

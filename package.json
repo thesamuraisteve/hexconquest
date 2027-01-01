@@ -1,0 +1,25 @@
+{
+  "name": "hexconquest",
+  "version": "1.0.0",
+  "description": "Tactical hex-grid territory & resource strategy game vs AI â€” zero runtime dependencies, playable in the browser.",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thesamuraisteve/hexconquest.git"
+  },
+  "homepage": "https://github.com/thesamuraisteve/hexconquest",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "esbuild src/main.ts --bundle --minify --sourcemap --target=es2022 --format=esm --outfile=assets/app.js",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.1",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}
