@@ -52,14 +52,26 @@
       <main class="workspace">
         <section class="board-pane">
           <canvas id="game-canvas"></canvas>
-          <div id="supply-warning" class="supply-warning hidden"></div>
+
+          <div class="board-banners">
+            <div id="recruit-banner" class="recruit-banner hidden">
+              <span class="recruit-dot"></span>
+              <span id="recruit-banner-text"></span>
+              <button id="btn-cancel-recruit" class="banner-cancel" type="button">Cancel</button>
+            </div>
+            <div id="supply-warning" class="supply-warning hidden"></div>
+          </div>
+
           <div id="toast" class="toast hidden"></div>
+
           <div class="board-hints">
-            <span>Drag: Pan</span>
-            <span>Wheel: Zoom</span>
+            <span><strong>Drag</strong> Pan</span>
+            <span><strong>Wheel</strong> Zoom</span>
+            <span><kbd>1</kbd>–<kbd>5</kbd> Recruit</span>
             <span><kbd>E</kbd> End Turn</span>
             <span><kbd>Z</kbd> Undo</span>
             <span><kbd>F</kbd> Fog</span>
+            <span><kbd>Esc</kbd> Cancel</span>
           </div>
         </section>
 
@@ -67,7 +79,7 @@
           <div class="panel economy-panel">
             <div class="treasury-row">
               <div>
-                <div class="label">Treasury</div>
+                <div class="label">Treasury &amp; Turn Economy</div>
                 <div class="gold-line">
                   <span id="gold-amount" class="gold-amount">24g</span>
                   <span id="gold-income" class="income-pos">+8g/turn</span>
@@ -83,6 +95,8 @@
               </div>
             </div>
 
+            <div id="income-breakdown" class="income-breakdown"></div>
+
             <div class="metrics-grid">
               <div class="metric">
                 <span class="label">Supplied</span>
@@ -94,30 +108,48 @@
               </div>
               <div class="metric">
                 <span class="label">Units</span>
-                <strong id="stat-units">1</strong>
+                <strong id="stat-units">1/1</strong>
               </div>
               <div class="metric">
                 <span class="label">AI Hexes</span>
                 <strong id="stat-enemy-tiles">3</strong>
               </div>
             </div>
+
+            <div class="territory-block">
+              <div class="territory-head">
+                <span class="territory-azure" id="territory-player-pct">Azure 0%</span>
+                <span class="territory-label">Territory Control</span>
+                <span class="territory-crimson" id="territory-ai-pct">Crimson 0%</span>
+              </div>
+              <div class="territory-bar" role="img" aria-label="Territory control comparison">
+                <div id="territory-bar-player" class="territory-fill-player"></div>
+                <div id="territory-bar-ai" class="territory-fill-ai"></div>
+              </div>
+            </div>
           </div>
 
-          <div class="panel">
+          <div class="panel recruit-panel">
             <div class="panel-title">
               <span>Recruit Units</span>
-              <span class="muted small">Merge 2 Militia → Knight</span>
+              <span class="muted small">2 MLT → KNT</span>
             </div>
             <div id="unit-roster" class="unit-roster"></div>
           </div>
 
           <div class="panel inspector-panel">
-            <div class="panel-title"><span>Hex Inspector</span></div>
+            <div class="panel-title">
+              <span>Hex Inspector</span>
+              <span id="inspector-mode" class="badge-micro">Tactical Guide</span>
+            </div>
             <div id="tile-inspector" class="tile-inspector"></div>
           </div>
 
           <div class="panel log-panel">
-            <div class="panel-title"><span>Battle Log</span></div>
+            <div class="panel-title">
+              <span>Battle Log</span>
+              <span id="log-count" class="badge-micro">1 event</span>
+            </div>
             <div id="turn-log" class="turn-log"></div>
           </div>
         </aside>

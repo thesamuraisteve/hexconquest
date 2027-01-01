@@ -19,7 +19,7 @@ export const UNIT_DEFS: Record<UnitType, UnitDefinition> = {
   militia: {
     type: 'militia',
     name: 'Militia',
-    shortName: 'MIL',
+    shortName: 'MLT',
     cost: 10,
     upkeep: 1,
     maxHp: 10,

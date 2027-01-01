@@ -1,7 +1,7 @@
 {
   "name": "hexconquest",
   "version": "1.0.0",
-  "description": "Tactical hex-grid territory & resource strategy game vs AI â€” zero runtime dependencies, playable in the browser.",
+  "description": "Tactical hex-grid territory & resource strategy game vs AI — zero runtime dependencies, playable in the browser.",
   "private": false,
   "type": "module",
   "license": "MIT",
