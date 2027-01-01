@@ -54,6 +54,7 @@ class HexConquestApp {
   private lastPointerY = 0;
   private lastClientX = 0;
   private lastClientY = 0;
+  private toastTimer: number | null = null;
 
   private canvas: HTMLCanvasElement;
   private tooltipEl: HTMLElement;
@@ -122,6 +123,11 @@ class HexConquestApp {
     $('btn-close-help').addEventListener('click', () => this.hideModal('help-modal'));
     $('btn-center').addEventListener('click', () => this.renderer.fitBoard(this.state.radius));
 
+    $('btn-cancel-recruit').addEventListener('click', () => {
+      this.clearSelection();
+      this.renderHUD();
+    });
+
     $('btn-fog').addEventListener('click', () => {
       this.state.config.fogOfWar = !this.state.config.fogOfWar;
       this.updateUrlParams();
@@ -173,7 +179,7 @@ class HexConquestApp {
       this.startNewGame({ ...this.state.config });
     });
 
-    // Build unit recruitment buttons with 1-5 quick-recruit hotkeys
+    // Build unit recruitment buttons with 1-5 quick-recruit hotkeys & matching board type badges
     const rosterEl = $('unit-roster');
     rosterEl.innerHTML = '';
     UNIT_ROSTER_ORDER.forEach((uType, idx) => {
@@ -184,14 +190,25 @@ class HexConquestApp {
       btn.title = `${def.description} (Press ${idx + 1})`;
       btn.innerHTML = `
         <div class="unit-card-top">
-          <span class="unit-name"><kbd>${idx + 1}</kbd> ${def.name}</span>
-          <span class="unit-cost">${def.cost}g</span>
+          <span class="unit-name">
+            <kbd>${idx + 1}</kbd>
+            <span>${def.name}</span>
+            <span class="unit-code">${def.shortName}</span>
+          </span>
+          <span class="unit-cost-wrap">
+            <span class="unit-cost">${def.cost}g</span>
+            <span class="unit-upkeep">-${def.upkeep}/t</span>
+          </span>
         </div>
         <div class="unit-stats">
-          <span>ATK ${def.attack}</span>
-          <span>DEF ${def.defense}</span>
-          <span>MOV ${def.movement}</span>
-          ${def.range > 1 ? `<span>RNG ${def.range}</span>` : `<span>UPK ${def.upkeep}</span>`}
+          <span>HP <strong>${def.maxHp}</strong></span>
+          <span>ATK <strong>${def.attack}</strong></span>
+          <span>DEF <strong>${def.defense}</strong></span>
+          ${
+            def.range > 1
+              ? `<span>RNG <strong>${def.range}</strong></span>`
+              : `<span>MOV <strong>${def.movement}</strong></span>`
+          }
         </div>
       `;
       btn.addEventListener('click', () => this.toggleRecruitMode(uType));
@@ -233,6 +250,7 @@ class HexConquestApp {
       const hit = this.renderer.hitTest(e.clientX, e.clientY, this.state);
       if (hit !== this.hoveredKey) {
         this.hoveredKey = hit;
+        this.updateCanvasCursor();
         this.updateInspectorAndTooltip();
       } else if (this.hoveredKey) {
         this.positionTooltip(e.clientX, e.clientY);
@@ -253,6 +271,8 @@ class HexConquestApp {
 
     this.canvas.addEventListener('pointerleave', () => {
       this.hoveredKey = null;
+      this.canvas.classList.remove('cursor-pointer');
+      this.updateInspectorAndTooltip();
       this.hideTooltip();
     });
 
@@ -265,6 +285,36 @@ class HexConquestApp {
       },
       { passive: false },
     );
+  }
+
+  private updateCanvasCursor(): void {
+    if (!this.hoveredKey || this.aiBusy || this.state.winner !== null) {
+      this.canvas.classList.remove('cursor-pointer');
+      return;
+    }
+
+    if (this.recruitUnitType && this.recruitableKeys.has(this.hoveredKey)) {
+      this.canvas.classList.add('cursor-pointer');
+      return;
+    }
+
+    if (
+      this.validTargets &&
+      (this.validTargets.moveKeys.has(this.hoveredKey) ||
+        this.validTargets.captureKeys.has(this.hoveredKey) ||
+        this.validTargets.attackKeys.has(this.hoveredKey) ||
+        this.validTargets.bombardKeys.has(this.hoveredKey) ||
+        this.validTargets.mergeKeys.has(this.hoveredKey))
+    ) {
+      this.canvas.classList.add('cursor-pointer');
+      return;
+    }
+
+    const tile = this.state.tiles.get(this.hoveredKey);
+    const isSelectableUnit = Boolean(
+      tile?.unit && tile.unit.owner === 1 && !tile.unit.hasActed,
+    );
+    this.canvas.classList.toggle('cursor-pointer', isSelectableUnit);
   }
 
   private bindKeyboard(): void {
@@ -312,6 +362,7 @@ class HexConquestApp {
     this.validTargets = null;
     this.recruitableKeys.clear();
     this.hideTooltip();
+    this.updateCanvasCursor();
   }
 
   private toggleRecruitMode(uType: UnitType): void {
@@ -346,6 +397,7 @@ class HexConquestApp {
       this.sound.play('select');
     }
 
+    this.updateCanvasCursor();
     this.renderHUD();
   }
 
@@ -366,7 +418,7 @@ class HexConquestApp {
         if (res.ok) {
           const tile = this.state.tiles.get(hitKey)!;
           this.sound.play('recruit');
-          this.renderer.addRingPulse(tile, '#38bdf8');
+          this.renderer.addRingPulse(tile, '#34d399');
           this.renderer.addFloatingText(tile, `+${UNIT_DEFS[uType].shortName}`, '#38bdf8');
           this.clearSelection();
           // Auto-select newly recruited mobile unit so player can move it right away
@@ -435,6 +487,7 @@ class HexConquestApp {
     this.recruitUnitType = null;
     this.recruitableKeys.clear();
     this.validTargets = getValidTargets(this.state, key);
+    this.updateCanvasCursor();
   }
 
   private playActionFeedback(
@@ -454,12 +507,12 @@ class HexConquestApp {
     } else if (preview.actionType === 'merge') {
       if (movingUnitId) this.renderer.addUnitMove(movingUnitId, fromTile, toTile);
       this.renderer.addRingPulse(toTile, '#22d3ee');
-      this.renderer.addFloatingText(toTile, 'KNIGHT UPGRADE!', '#22d3ee');
+      this.renderer.addFloatingText(toTile, '+KNT MERGE!', '#22d3ee');
       this.sound.play('merge');
     } else if (preview.actionType === 'bombard') {
       this.renderer.addProjectile(fromTile, toTile);
       this.renderer.addRingPulse(toTile, '#fb923c');
-      this.renderer.addFloatingText(toTile, `-${preview.defenderDamage}`, '#fb923c');
+      this.renderer.addFloatingText(toTile, `-${preview.defenderDamage} HP`, '#fb923c');
       this.sound.play('bombard');
     } else if (preview.actionType === 'attack') {
       if (preview.willCapture && movingUnitId) {
@@ -468,11 +521,11 @@ class HexConquestApp {
       this.renderer.addRingPulse(toTile, '#f87171');
       this.renderer.addFloatingText(
         toTile,
-        preview.defenderKilled ? `KO -${preview.defenderDamage}` : `-${preview.defenderDamage}`,
+        preview.defenderKilled ? `KO -${preview.defenderDamage} HP` : `-${preview.defenderDamage} HP`,
         '#f87171',
       );
       if (preview.attackerDamage > 0) {
-        this.renderer.addFloatingText(fromTile, `-${preview.attackerDamage}`, '#fbbf24');
+        this.renderer.addFloatingText(fromTile, `-${preview.attackerDamage} HP`, '#fbbf24');
       }
       this.sound.play('attack');
     }
@@ -534,7 +587,11 @@ class HexConquestApp {
       if (visibleToPlayer) {
         if (action.kind === 'recruit' && fromTile && action.unitType) {
           this.renderer.addRingPulse(fromTile, '#fb7185');
-          this.renderer.addFloatingText(fromTile, `+${UNIT_DEFS[action.unitType].shortName}`, '#fb7185');
+          this.renderer.addFloatingText(
+            fromTile,
+            `+${UNIT_DEFS[action.unitType].shortName}`,
+            '#fb7185',
+          );
         } else if (preview && fromTile && targetTile) {
           this.playActionFeedback(preview, fromTile, targetTile, movingId);
         }
@@ -556,24 +613,51 @@ class HexConquestApp {
     this.checkVictoryModal();
   }
 
+  private renderIdleTacticalGuide(): string {
+    return `
+      <div class="tactical-guide">
+        <div class="guide-row guide-emerald">
+          <span class="guide-tag">MERGE</span>
+          <span>Move <strong>MLT</strong> onto friendly <strong>MLT</strong> → fresh full-HP <strong>KNT</strong>.</span>
+        </div>
+        <div class="guide-row">
+          <span class="guide-tag">ROLES</span>
+          <span><strong>SHD</strong> anchors mines · <strong>KNT</strong> flanks 2 hexes · <strong>ART</strong> fires at range 2 (0 counter) · <strong>BST</strong> +2 DEF aura.</span>
+        </div>
+        <div class="guide-row guide-amber">
+          <span class="guide-tag">SUPPLY</span>
+          <span>Sever enemy bridges to cut gold to <strong>0g</strong> &amp; inflict <strong>-2 HP/turn</strong> attrition.</span>
+        </div>
+      </div>
+    `;
+  }
+
   private updateInspectorAndTooltip(): void {
     const infoEl = $('tile-inspector');
-    if (!this.hoveredKey) {
-      infoEl.innerHTML = `<div class="muted">Hover a hex to inspect terrain, supply &amp; combat odds.</div>`;
+    const modeEl = $('inspector-mode');
+
+    const inspectKey = this.hoveredKey ?? this.selectedKey;
+    if (!inspectKey) {
+      modeEl.textContent = 'Tactical Guide';
+      infoEl.innerHTML = this.renderIdleTacticalGuide();
       this.hideTooltip();
       return;
     }
 
-    const tile = this.state.tiles.get(this.hoveredKey);
+    const tile = this.state.tiles.get(inspectKey);
     if (!tile) {
+      modeEl.textContent = 'Tactical Guide';
+      infoEl.innerHTML = this.renderIdleTacticalGuide();
       this.hideTooltip();
       return;
     }
+
+    modeEl.textContent = this.hoveredKey ? `Hex (${tile.q}, ${tile.r})` : 'Selected Unit';
 
     const fogged = this.state.config.fogOfWar && !this.state.exploredByPlayer.has(tile.key);
     const inSight = !this.state.config.fogOfWar || this.state.visibleToPlayer.has(tile.key);
     if (fogged) {
-      infoEl.innerHTML = `<div class="muted">Unexplored frontier (${tile.q}, ${tile.r})</div>`;
+      infoEl.innerHTML = `<div class="muted">Unexplored frontier (${tile.q}, ${tile.r}). Advance units or build a Bastion Tower to scout ahead.</div>`;
       this.hideTooltip();
       return;
     }
@@ -582,7 +666,7 @@ class HexConquestApp {
     const ownerLabel = tile.owner === 0 ? 'Neutral' : FACTION_META[tile.owner].name;
     const supplyBadge =
       tile.owner === 0
-        ? ''
+        ? `<span class="pill pill-muted">${tDef.passable ? `Move ${tDef.moveCost}` : 'Impassable'}</span>`
         : tile.supplied
           ? `<span class="pill pill-ok">Supplied</span>`
           : `<span class="pill pill-warn">Cut Off (0g)</span>`;
@@ -590,14 +674,32 @@ class HexConquestApp {
     let unitHtml = '';
     if (tile.unit && (inSight || tile.unit.owner === 1)) {
       const uDef = UNIT_DEFS[tile.unit.type];
+      const statusPill =
+        tile.unit.owner === 1
+          ? tile.unit.hasActed
+            ? `<span class="pill pill-muted">Acted</span>`
+            : `<span class="pill pill-ok">Ready</span>`
+          : `<span class="pill pill-warn">Enemy</span>`;
       unitHtml = `
         <div class="inspector-unit">
-          <strong>${uDef.name}</strong> (${FACTION_META[tile.unit.owner].name})
-          <div>HP ${tile.unit.hp}/${tile.unit.maxHp} · ATK ${uDef.attack} · DEF ${uDef.defense} · MOV ${uDef.movement}${
-            tile.unit.veterancy > 0 ? ` · ★${tile.unit.veterancy}` : ''
-          }</div>
+          <div class="inspector-unit-head">
+            <span><strong>${uDef.name}</strong> <span class="unit-code">${uDef.shortName}</span></span>
+            ${statusPill}
+          </div>
+          <div class="inspector-unit-stats">
+            HP <strong>${tile.unit.hp}/${tile.unit.maxHp}</strong> · ATK <strong>${uDef.attack}</strong> · DEF <strong>${uDef.defense}</strong> · ${
+              uDef.range > 1 ? `RNG <strong>${uDef.range}</strong>` : `MOV <strong>${uDef.movement}</strong>`
+            }${tile.unit.veterancy > 0 ? ` · ★${tile.unit.veterancy}` : ''}
+          </div>
         </div>
       `;
+    } else if (this.recruitUnitType && this.recruitableKeys.has(tile.key)) {
+      const rDef = UNIT_DEFS[this.recruitUnitType];
+      unitHtml = `<div class="inspector-note">Click to deploy <strong>${rDef.name}</strong> (-${rDef.cost}g) on this hex.</div>`;
+    } else if (tile.terrain === 'capital') {
+      unitHtml = `<div class="inspector-note">Fortress Capital heals garrisoned units +2 HP/turn and anchors supply lines.</div>`;
+    } else if (tile.terrain === 'goldmine') {
+      unitHtml = `<div class="inspector-note">Contested Gold Mine yields +${tDef.income}g/turn while connected to your Capital.</div>`;
     }
 
     infoEl.innerHTML = `
@@ -613,20 +715,23 @@ class HexConquestApp {
     `;
 
     // Show floating Combat Preview Tooltip when hovering an actionable target
-    if (this.selectedKey && this.validTargets) {
-      const isActionable =
-        this.validTargets.attackKeys.has(tile.key) ||
-        this.validTargets.bombardKeys.has(tile.key) ||
-        this.validTargets.mergeKeys.has(tile.key) ||
-        this.validTargets.captureKeys.has(tile.key) ||
-        this.validTargets.moveKeys.has(tile.key);
+    if (this.hoveredKey && this.selectedKey && this.validTargets) {
+      const hoveredTile = this.state.tiles.get(this.hoveredKey);
+      if (hoveredTile) {
+        const isActionable =
+          this.validTargets.attackKeys.has(hoveredTile.key) ||
+          this.validTargets.bombardKeys.has(hoveredTile.key) ||
+          this.validTargets.mergeKeys.has(hoveredTile.key) ||
+          this.validTargets.captureKeys.has(hoveredTile.key) ||
+          this.validTargets.moveKeys.has(hoveredTile.key);
 
-      if (isActionable) {
-        const preview = calculateCombatPreview(this.state, this.selectedKey, tile.key);
-        if (preview) {
-          this.showTooltip(preview);
-          this.positionTooltip(this.lastClientX, this.lastClientY);
-          return;
+        if (isActionable) {
+          const preview = calculateCombatPreview(this.state, this.selectedKey, hoveredTile.key);
+          if (preview) {
+            this.showTooltip(preview);
+            this.positionTooltip(this.lastClientX, this.lastClientY);
+            return;
+          }
         }
       }
     }
@@ -718,26 +823,66 @@ class HexConquestApp {
       turnBanner.className = 'turn-banner player';
     }
 
+    // Inline Recruitment Status Banner above canvas
+    const recruitBanner = $('recruit-banner');
+    if (this.recruitUnitType && this.recruitableKeys.size > 0) {
+      const rDef = UNIT_DEFS[this.recruitUnitType];
+      $('recruit-banner-text').textContent =
+        `Recruiting ${rDef.name} (${rDef.cost}g) — Click any highlighted green hex to deploy, or Esc to cancel`;
+      recruitBanner.classList.remove('hidden');
+    } else {
+      recruitBanner.classList.add('hidden');
+    }
+
+    // Treasury & Income Breakdown
     $('gold-amount').textContent = `${this.state.gold[1]}g`;
     const netSign = pEcon.netIncome >= 0 ? '+' : '';
     const netEl = $('gold-income');
     netEl.textContent = `${netSign}${pEcon.netIncome}g/turn`;
     netEl.className = pEcon.netIncome >= 0 ? 'income-pos' : 'income-neg';
 
+    const tilesPlusCap = pEcon.capitalIncome + pEcon.tileIncome;
+    $('income-breakdown').innerHTML = `
+      <span class="econ-chip pos">Tiles +${tilesPlusCap}g</span>
+      <span class="econ-chip gold">Mines +${pEcon.mineIncome}g</span>
+      <span class="econ-chip neg">Upkeep -${pEcon.upkeep}g</span>
+    `;
+
+    // Active ready units count & total passable land count for territory control %
+    let readyUnits = 0;
+    let totalPassable = 0;
+    let seenEnemyTiles = 0;
+    for (const tile of this.state.tiles.values()) {
+      if (TERRAIN_DEFS[tile.terrain].passable) {
+        totalPassable++;
+      }
+      if (tile.unit && tile.unit.owner === 1 && !tile.unit.hasActed) {
+        readyUnits++;
+      }
+      if (tile.owner === 2 && this.state.exploredByPlayer.has(tile.key)) {
+        seenEnemyTiles++;
+      }
+    }
+
     $('stat-tiles').textContent = `${pEcon.suppliedTiles}/${pEcon.ownedTiles}`;
     $('stat-mines').textContent = `${pEcon.minesHeld}`;
-    $('stat-units').textContent = `${pEcon.unitCount}`;
-    if (this.state.config.fogOfWar) {
-      let seenEnemyTiles = 0;
-      for (const tile of this.state.tiles.values()) {
-        if (tile.owner === 2 && this.state.exploredByPlayer.has(tile.key)) {
-          seenEnemyTiles++;
-        }
-      }
-      $('stat-enemy-tiles').textContent = `${seenEnemyTiles}?`;
-    } else {
-      $('stat-enemy-tiles').textContent = `${aiEcon.ownedTiles}`;
-    }
+    $('stat-units').textContent = `${readyUnits}/${pEcon.unitCount}`;
+
+    const enemyTileCount = this.state.config.fogOfWar ? seenEnemyTiles : aiEcon.ownedTiles;
+    $('stat-enemy-tiles').textContent = this.state.config.fogOfWar
+      ? `${seenEnemyTiles}?`
+      : `${aiEcon.ownedTiles}`;
+
+    // Territory % progress bar comparing Player vs AI across passable land hexes
+    const denom = Math.max(1, totalPassable);
+    const pPct = Math.round((pEcon.ownedTiles / denom) * 100);
+    const aiPct = Math.round((enemyTileCount / denom) * 100);
+    $('territory-player-pct').textContent = `Azure ${pPct}%`;
+    $('territory-ai-pct').textContent = this.state.config.fogOfWar
+      ? `Crimson ${aiPct}%?`
+      : `Crimson ${aiPct}%`;
+    ($('territory-bar-player') as HTMLElement).style.width = `${Math.min(100, pPct)}%`;
+    ($('territory-bar-ai') as HTMLElement).style.width = `${Math.min(100 - pPct, aiPct)}%`;
 
     const supplyWarn = $('supply-warning');
     if (pEcon.unsuppliedTiles > 0) {
@@ -767,8 +912,10 @@ class HexConquestApp {
 
     // Turn history log
     const logEl = $('turn-log');
+    const logCount = this.state.log.length;
+    $('log-count').textContent = `${logCount} ${logCount === 1 ? 'event' : 'events'}`;
     logEl.innerHTML = this.state.log
-      .slice(0, 22)
+      .slice(0, 30)
       .map(
         (entry) => `
         <div class="log-item log-${entry.kind} faction-${entry.faction}">
@@ -819,7 +966,13 @@ class HexConquestApp {
     const toast = $('toast');
     toast.textContent = msg;
     toast.classList.remove('hidden');
-    window.setTimeout(() => toast.classList.add('hidden'), 2300);
+    if (this.toastTimer !== null) {
+      window.clearTimeout(this.toastTimer);
+    }
+    this.toastTimer = window.setTimeout(() => {
+      toast.classList.add('hidden');
+      this.toastTimer = null;
+    }, 2300);
   }
 
   private startLoop(): void {
